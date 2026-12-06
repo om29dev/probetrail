@@ -14,18 +14,46 @@ ProbeTrail is an open-source Linux hardware diagnostics and lifecycle tracing to
 - **History & Comparison**: SQLite-backed event history and state snapshots (`probetrail history`, `probetrail compare`).
 - **Extensible Plugins & Reporting**: Hardware-class plugins (USB, PCI, Network, Storage) and JSON, Markdown, HTML, Graphviz DOT, and Bubble Tea TUI outputs.
 
+## Installation
+
+### Install Script (Recommended)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/om29dev/probetrail/main/install.sh | bash
+```
+
+Install for the current user only (`~/.local/bin`, no `sudo` required):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/om29dev/probetrail/main/install.sh | bash -s -- --user
+```
+
+### Uninstall
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/om29dev/probetrail/main/uninstall.sh | bash
+# Or from a local clone: ./install.sh --uninstall
+```
+
 ## Quick Start
 
 ```bash
-# Enter reproducible Nix development shell
-nix-shell
-
-# Build ProbeTrail
-go build -o probetrail ./cmd/probetrail
-
 # List discovered devices
-./probetrail devices
+probetrail devices
+
+# Follow live kernel uevent / udev events
+probetrail trace --follow
+
+# Explain a specific device's lifecycle and any failures
+probetrail explain <device>
+
+# Launch interactive terminal UI
+probetrail tui
 ```
+
+## Documentation
+
+Full documentation, CLI reference, and examples are available at [om29dev.github.io/probetrail](https://om29dev.github.io/probetrail/).
 
 ## License
 
