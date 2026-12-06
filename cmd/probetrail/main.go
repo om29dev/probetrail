@@ -1,12 +1,19 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 	"text/tabwriter"
+	"time"
 
+	"github.com/om29dev/probetrail/internal/collector/netlink"
 	"github.com/om29dev/probetrail/internal/collector/sysfs"
+	"github.com/om29dev/probetrail/internal/events"
+	"github.com/om29dev/probetrail/pkg/api"
 	"github.com/spf13/cobra"
 )
 
@@ -20,6 +27,7 @@ func main() {
 
 	rootCmd.AddCommand(newDevicesCmd())
 	rootCmd.AddCommand(newInspectCmd())
+	rootCmd.AddCommand(newTraceCmd())
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
@@ -84,4 +92,42 @@ func newInspectCmd() *cobra.Command {
 			return enc.Encode(dev)
 		},
 	}
+}
+
+func newTraceCmd() *cobra.Command {
+	var follow bool
+	cmd := &cobra.Command{
+		Use:   "trace [device]",
+		Short: "Reconstruct device lifecycle or monitor live events",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if follow {
+				ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+				defer stop()
+
+				ch := make(chan api.DeviceEvent, 64)
+				eng := events.NewEngine(250 * time.Millisecond)
+
+				go func() {
+					if err := netlink.Listen(ctx, ch); err != nil {
+						fmt.Fprintf(os.Stderr, "netlink error: %v\n", err)
+					}
+					close(ch)
+				}()
+
+				fmt.Println("Monitoring hardware events (Ctrl+C to stop)...")
+				for ev := range ch {
+					if eng.Process(&ev) {
+						fmt.Printf("[%s] %-10s %-24s %s\n", ev.Timestamp.Format("15:04:05"), ev.Source, ev.Stage, ev.Message)
+					}
+				}
+				return nil
+			}
+			if len(args) == 0 {
+				return fmt.Errorf("device argument required when --follow is not set")
+			}
+			return fmt.Errorf("lifecycle reconstruction for %q will be implemented in Phase 3", args[0])
+		},
+	}
+	cmd.Flags().BoolVar(&follow, "follow", false, "Monitor hardware events in real time")
+	return cmd
 }
