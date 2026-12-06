@@ -15,6 +15,7 @@ import (
 	"github.com/om29dev/probetrail/internal/diagnosis"
 	"github.com/om29dev/probetrail/internal/events"
 	"github.com/om29dev/probetrail/internal/lifecycle"
+	"github.com/om29dev/probetrail/internal/storage"
 	"github.com/om29dev/probetrail/pkg/api"
 	"github.com/spf13/cobra"
 )
@@ -31,6 +32,8 @@ func main() {
 	rootCmd.AddCommand(newInspectCmd())
 	rootCmd.AddCommand(newTraceCmd())
 	rootCmd.AddCommand(newExplainCmd())
+	rootCmd.AddCommand(newHistoryCmd())
+	rootCmd.AddCommand(newCompareCmd())
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
@@ -165,4 +168,66 @@ func newExplainCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func newHistoryCmd() *cobra.Command {
+	var dbPath string
+	cmd := &cobra.Command{
+		Use:   "history <device>",
+		Short: "Show previous device events",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			st, err := storage.Open(dbPath)
+			if err != nil {
+				return err
+			}
+			defer st.Close()
+			evs, err := st.ListEvents(args[0], 50)
+			if err != nil {
+				return err
+			}
+			if len(evs) == 0 {
+				fmt.Printf("No historical events recorded for %s.\n", args[0])
+				return nil
+			}
+			for _, ev := range evs {
+				fmt.Printf("[%s] %-10s %-24s %s\n", ev.Timestamp.Format(time.RFC3339), ev.Source, ev.Stage, ev.Message)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&dbPath, "db", "probetrail.db", "Path to SQLite history database")
+	return cmd
+}
+
+func newCompareCmd() *cobra.Command {
+	var dbPath string
+	cmd := &cobra.Command{
+		Use:   "compare <device>",
+		Short: "Compare current device state with the latest saved snapshot",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			disc := sysfs.NewDiscoverer()
+			cur, err := disc.Inspect(args[0])
+			if err != nil {
+				return err
+			}
+			st, err := storage.Open(dbPath)
+			if err != nil {
+				return err
+			}
+			defer st.Close()
+			prev, err := st.LatestSnapshot(cur.ID)
+			if err != nil {
+				fmt.Printf("No previous snapshot for %s; saving current state.\n", cur.ID)
+				return st.SaveSnapshot(*cur)
+			}
+			fmt.Printf("Comparing %s:\n", cur.ID)
+			fmt.Printf("  Driver:  %s -> %s\n", prev.Driver, cur.Driver)
+			fmt.Printf("  DevNode: %s -> %s\n", prev.DevNode, cur.DevNode)
+			return st.SaveSnapshot(*cur)
+		},
+	}
+	cmd.Flags().StringVar(&dbPath, "db", "probetrail.db", "Path to SQLite history database")
+	return cmd
 }
