@@ -10,12 +10,15 @@ import (
 	"text/tabwriter"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/om29dev/probetrail/internal/collector/netlink"
 	"github.com/om29dev/probetrail/internal/collector/sysfs"
 	"github.com/om29dev/probetrail/internal/diagnosis"
 	"github.com/om29dev/probetrail/internal/events"
 	"github.com/om29dev/probetrail/internal/lifecycle"
+	"github.com/om29dev/probetrail/internal/reporting"
 	"github.com/om29dev/probetrail/internal/storage"
+	"github.com/om29dev/probetrail/internal/tui"
 	"github.com/om29dev/probetrail/pkg/api"
 	"github.com/spf13/cobra"
 )
@@ -34,6 +37,8 @@ func main() {
 	rootCmd.AddCommand(newExplainCmd())
 	rootCmd.AddCommand(newHistoryCmd())
 	rootCmd.AddCommand(newCompareCmd())
+	rootCmd.AddCommand(newReportCmd())
+	rootCmd.AddCommand(newTUICmd())
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
@@ -230,4 +235,47 @@ func newCompareCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&dbPath, "db", "probetrail.db", "Path to SQLite history database")
 	return cmd
+}
+
+func newReportCmd() *cobra.Command {
+	var format string
+	cmd := &cobra.Command{
+		Use:   "report <device>",
+		Short: "Generate a diagnostic report (json, md, html, dot)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			disc := sysfs.NewDiscoverer()
+			dev, err := disc.Inspect(args[0])
+			if err != nil {
+				return err
+			}
+			trace := lifecycle.Reconstruct(*dev, nil)
+			rep := diagnosis.Analyze(trace)
+			out, err := reporting.Format(trace, rep, format)
+			if err != nil {
+				return err
+			}
+			fmt.Println(out)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&format, "format", "md", "Output format: json, md, html, dot")
+	return cmd
+}
+
+func newTUICmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "tui",
+		Short: "Launch interactive terminal UI",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			disc := sysfs.NewDiscoverer()
+			devices, err := disc.DiscoverAll()
+			if err != nil {
+				return err
+			}
+			p := tea.NewProgram(tui.NewModel(devices))
+			_, err = p.Run()
+			return err
+		},
+	}
 }
