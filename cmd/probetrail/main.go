@@ -13,6 +13,7 @@ import (
 	"github.com/om29dev/probetrail/internal/collector/netlink"
 	"github.com/om29dev/probetrail/internal/collector/sysfs"
 	"github.com/om29dev/probetrail/internal/events"
+	"github.com/om29dev/probetrail/internal/lifecycle"
 	"github.com/om29dev/probetrail/pkg/api"
 	"github.com/spf13/cobra"
 )
@@ -125,7 +126,17 @@ func newTraceCmd() *cobra.Command {
 			if len(args) == 0 {
 				return fmt.Errorf("device argument required when --follow is not set")
 			}
-			return fmt.Errorf("lifecycle reconstruction for %q will be implemented in Phase 3", args[0])
+			disc := sysfs.NewDiscoverer()
+			dev, err := disc.Inspect(args[0])
+			if err != nil {
+				return err
+			}
+			trace := lifecycle.Reconstruct(*dev, nil)
+			fmt.Printf("Lifecycle Trace for %s (%s)\n", trace.Device.ID, trace.Device.SysfsPath)
+			for _, n := range trace.Nodes {
+				fmt.Printf("  %-26s [%s]\n", n.Stage, n.Status)
+			}
+			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&follow, "follow", false, "Monitor hardware events in real time")
