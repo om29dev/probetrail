@@ -12,6 +12,7 @@ import (
 
 	"github.com/om29dev/probetrail/internal/collector/netlink"
 	"github.com/om29dev/probetrail/internal/collector/sysfs"
+	"github.com/om29dev/probetrail/internal/diagnosis"
 	"github.com/om29dev/probetrail/internal/events"
 	"github.com/om29dev/probetrail/internal/lifecycle"
 	"github.com/om29dev/probetrail/pkg/api"
@@ -29,6 +30,7 @@ func main() {
 	rootCmd.AddCommand(newDevicesCmd())
 	rootCmd.AddCommand(newInspectCmd())
 	rootCmd.AddCommand(newTraceCmd())
+	rootCmd.AddCommand(newExplainCmd())
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
@@ -141,4 +143,26 @@ func newTraceCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&follow, "follow", false, "Monitor hardware events in real time")
 	return cmd
+}
+
+func newExplainCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "explain <device>",
+		Short: "Generate an evidence-based failure explanation",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			disc := sysfs.NewDiscoverer()
+			dev, err := disc.Inspect(args[0])
+			if err != nil {
+				return err
+			}
+			trace := lifecycle.Reconstruct(*dev, nil)
+			rep := diagnosis.Analyze(trace)
+			fmt.Printf("Device: %s\nObserved problem: %s\n", rep.Device.ID, rep.ObservedProblem)
+			for _, ev := range rep.Evidence {
+				fmt.Printf("  [%s] (%s) %s\n", ev.Confidence, ev.Stage, ev.Description)
+			}
+			return nil
+		},
+	}
 }
