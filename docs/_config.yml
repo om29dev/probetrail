@@ -1,0 +1,9 @@
+title: ProbeTrail Wiki
+description: Linux Hardware Lifecycle & Diagnostics Platform — Trace every device. Find every failure.
+theme: jekyll-theme-cayman
+markdown: kramdown
+baseurl: "/probetrail"
+url: "https://om29dev.github.io"
+github:
+  is_project_page: true
+  repository_url: https://github.com/om29dev/probetrail
